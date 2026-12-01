@@ -1,0 +1,88 @@
+From: Chromium v156 RZ/G3E port <noreply@example.invalid>
+Subject: [PATCH] media/gpu/v4l2: drop obsolete allow_overlay metadata
+
+Chromium 156 removed VideoFrameMetadata::allow_overlay and its consumers.
+NativePixmapFrameResource continues to carry the dmabuf for overlay
+promotion through the Viz candidate path. Keep that path and remove only
+the obsolete metadata writes and their now-unused feature checks.
+
+Upstream-Status: Inappropriate [RZ/G3E V4L2 overlay integration]
+
+---
+diff --git a/media/gpu/v4l2/v4l2_queue.cc b/media/gpu/v4l2/v4l2_queue.cc
+--- a/media/gpu/v4l2/v4l2_queue.cc
++++ b/media/gpu/v4l2/v4l2_queue.cc
+@@ -12,8 +12,6 @@
+ #include <sys/ioctl.h>
+ #include <sys/mman.h>
+ 
+-#include "base/feature_list.h"
+-#include "ui/base/ui_base_features.h"
+ #include "base/compiler_specific.h"
+ #include "base/memory/ref_counted.h"
+ #include "base/memory/scoped_refptr.h"
+@@ -36,10 +34,6 @@
+ 
+ // Maximum number of requests that can be created.
+ constexpr size_t kMaxNumRequests = 32;
+-
+-bool IsV4L2NoScaleOverlayEnabled() {
+-  return base::FeatureList::IsEnabled(::features::kV4L2NoScaleOverlay);
+-}
+ 
+ gfx::Rect V4L2RectToGfxRect(const v4l2_rect& rect) {
+   return gfx::Rect(rect.left, rect.top, rect.width, rect.height);
+@@ -356,11 +350,6 @@
+ 
+   scoped_refptr<FrameResource> frame = NativePixmapFrameResource::Create(
+       *layout, gfx::Rect(size), size, std::move(dmabuf_fds), base::TimeDelta());
+-  if (frame && frame->format() == PIXEL_FORMAT_NV12 &&
+-      IsV4L2NoScaleOverlayEnabled()) {
+-    frame->metadata().allow_overlay = true;
+-  }
+-
+   return frame;
+ }
+ 
+diff --git a/media/gpu/v4l2/legacy/v4l2_video_decode_accelerator.cc b/media/gpu/v4l2/legacy/v4l2_video_decode_accelerator.cc
+--- a/media/gpu/v4l2/legacy/v4l2_video_decode_accelerator.cc
++++ b/media/gpu/v4l2/legacy/v4l2_video_decode_accelerator.cc
+@@ -16,7 +16,6 @@
+ 
+ #include <algorithm>
+ 
+-#include "base/feature_list.h"
+ #include "base/command_line.h"
+ #include "base/compiler_specific.h"
+ #include "base/functional/bind.h"
+@@ -45,7 +44,6 @@
+ #include "media/gpu/video_frame_mapper.h"
+ #include "media/gpu/video_frame_mapper_factory.h"
+ #include "third_party/perfetto/include/perfetto/tracing/track.h"
+-#include "ui/base/ui_base_features.h"
+ #include "ui/gfx/geometry/rect.h"
+ #include "ui/gfx/native_pixmap_handle.h"
+ 
+@@ -85,10 +83,6 @@
+   return input_format_fourcc == V4L2_PIX_FMT_VP9 &&
+          decoder_buffer.side_data() &&
+          !decoder_buffer.side_data()->spatial_layers.empty();
+-}
+-
+-bool IsV4L2NoScaleOverlayEnabled() {
+-  return base::FeatureList::IsEnabled(::features::kV4L2NoScaleOverlay);
+ }
+ 
+ perfetto::NamedTrack GetTracingTrack(const V4L2VideoDecodeAccelerator* ptr) {
+@@ -635,11 +629,6 @@
+     iter->output_frame = NativePixmapFrameResource::Create(
+         *layout, gfx::Rect(visible_size_), visible_size_, std::move(duped_fds),
+         base::TimeDelta());
+-    if (iter->output_frame &&
+-        iter->output_frame->format() == PIXEL_FORMAT_NV12 &&
+-        IsV4L2NoScaleOverlayEnabled()) {
+-      iter->output_frame->metadata().allow_overlay = true;
+-    }
+   }
+ 
+   // The buffer can now be used for decoding
